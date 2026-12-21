@@ -1,0 +1,154 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.kolich</groupId>
+        <artifactId>kolich-parent</artifactId>
+        <version>1.4.5</version>
+    </parent>
+
+    <artifactId>kolich-build-config</artifactId>
+    <packaging>jar</packaging>
+
+    <name>kolich-build-config</name>
+    <description>
+        The Checkstyle and PMD configuration kolich-parent runs those plugins with, on their classpath,
+        and the custom Checkstyle checks that configuration uses.
+    </description>
+
+    <dependencies>
+        <!--
+            Provided: the checks run inside the maven-checkstyle-plugin, which brings this same
+            Checkstyle (checkstyle.version in kolich-parent). The JAR adds no dependencies of its own.
+        -->
+        <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.findbugs</groupId>
+            <artifactId>jsr305</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Tests only: the checks themselves use nothing but the JDK and Checkstyle. -->
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The same PMD the maven-pmd-plugin runs, to test kolich/pmd/ruleset.xml against. -->
+        <dependency>
+            <groupId>net.sourceforge.pmd</groupId>
+            <artifactId>pmd-java</artifactId>
+            <version>${maven-pmd-plugin.pmd.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+                Checkstyle needs Saxon 13 and PMD needs Saxon 12, and one classpath can only hold one
+                of them. The default execution tests the Checkstyle rules, with Saxon 13. A second one
+                tests the PMD ruleset (com.kolich.pmd), with Checkstyle and its Saxon swapped for the
+                Saxon this PMD is built against: saxon.version in the pom of net.sourceforge.pmd:pmd at
+                maven-pmd-plugin.pmd.version. Check it when that version changes.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>com/kolich/pmd/**</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>pmd-ruleset-test</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>com/kolich/pmd/**/*Test.java</include>
+                            </includes>
+                            <classpathDependencyExcludes>
+                                <classpathDependencyExclude>com.puppycrawl.tools:checkstyle</classpathDependencyExclude>
+                                <classpathDependencyExclude>net.sf.saxon:Saxon-HE</classpathDependencyExclude>
+                                <classpathDependencyExclude>org.xmlresolver:xmlresolver</classpathDependencyExclude>
+                            </classpathDependencyExcludes>
+                            <additionalClasspathDependencies>
+                                <additionalClasspathDependency>
+                                    <groupId>net.sf.saxon</groupId>
+                                    <artifactId>Saxon-HE</artifactId>
+                                    <version>12.10</version>
+                                </additionalClasspathDependency>
+                            </additionalClasspathDependencies>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--
+                Built for the oldest JDK a build may run on (project.java-build.version), not for
+                project.java-release.version: the checks run inside Checkstyle on the build's JDK.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <release>21</release>
+                    <encoding>UTF-8</encoding>
+                    <compilerArgs>
+                        <arg>-Xlint:all</arg>
+                        <arg>-Xlint:-processing</arg>
+                        <arg>-Werror</arg>
+                    </compilerArgs>
+                    <showWarnings>true</showWarnings>
+                    <showDeprecation>true</showDeprecation>
+                </configuration>
+            </plugin>
+            <!-- Lays out dist/kolich-build-config/${project.version} next to kolich-parent's. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>${maven-antrun-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>dist-artifacts</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="dist.dir" value="../dist/${project.artifactId}/${project.version}" />
+                                <copy file="${project.build.directory}/${project.build.finalName}.jar" todir="${dist.dir}" />
+                                <copy file="pom.xml" tofile="${dist.dir}/${project.build.finalName}.pom" />
+                                <checksum algorithm="MD5" fileext=".md5">
+                                    <fileset dir="${dist.dir}" includes="*.jar,*.pom" />
+                                </checksum>
+                                <checksum algorithm="SHA-1" fileext=".sha1">
+                                    <fileset dir="${dist.dir}" includes="*.jar,*.pom" />
+                                </checksum>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
